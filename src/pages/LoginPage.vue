@@ -171,24 +171,34 @@ const handleLogin = async () => {
   isLoading.value = true
 
   try {
-    const response = await userApi.login({
+    const userResponse = await userApi.login({
       userAccount: loginForm.userAccount,
       userPassword: loginForm.userPassword
     })
 
-    if (response.code === 0) {
-      userStore.setUserInfo(response.data)
-      
-      if (loginForm.rememberMe) {
-        localStorage.setItem('remember_account', loginForm.userAccount)
-      } else {
-        localStorage.removeItem('remember_account')
-      }
+    if (userResponse.code === 0) {
+      const tokenResponse = await userApi.loginWithToken({
+        userAccount: loginForm.userAccount,
+        userPassword: loginForm.userPassword
+      })
 
-      alert('登录成功！欢迎回来！')
-      router.push('/')
+      if (tokenResponse.code === 0 && tokenResponse.data) {
+        localStorage.setItem('user_token', tokenResponse.data)
+        userStore.setUserInfo(userResponse.data)
+
+        if (loginForm.rememberMe) {
+          localStorage.setItem('remember_account', loginForm.userAccount)
+        } else {
+          localStorage.removeItem('remember_account')
+        }
+
+        alert('登录成功！欢迎回来！')
+        router.push('/')
+      } else {
+        errorMessage.value = tokenResponse.message || '获取登录凭证失败，请稍后重试'
+      }
     } else {
-      errorMessage.value = response.message || '登录失败，请稍后重试'
+      errorMessage.value = userResponse.message || '登录失败，请稍后重试'
     }
   } catch (error: any) {
     errorMessage.value = error.message || '登录失败，请检查您的用户名和密码'

@@ -18,7 +18,25 @@
         <router-link to="/register" class="btn btn-primary">注册</router-link>
       </div>
 
-      <div class="user-menu" v-else @mouseenter="showDropdown = true" @mouseleave="showDropdown = false">
+      <button 
+        v-if="userStore.state.isLoggedIn"
+        class="chat-btn"
+        @click="toggleChat"
+        aria-label="打开聊天"
+      >
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span 
+          v-if="chatStore.state.totalUnreadCount > 0" 
+          class="unread-indicator"
+          :class="{ 'large': chatStore.state.totalUnreadCount > 99 }"
+        >
+          {{ chatStore.state.totalUnreadCount > 99 ? '99+' : chatStore.state.totalUnreadCount }}
+        </span>
+      </button>
+
+      <div class="user-menu" v-if="userStore.state.isLoggedIn" @mouseenter="showDropdown = true" @mouseleave="showDropdown = false">
         <button class="user-button">
           <img v-if="userStore.state.userInfo?.userAvatar" :src="userStore.state.userInfo.userAvatar" alt="Avatar" class="user-avatar" />
           <span v-else class="user-avatar-placeholder">{{ userStore.state.userInfo?.userAccount?.charAt(0).toUpperCase() }}</span>
@@ -80,15 +98,27 @@
 import { ref, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '../store/userStore'
+import { useChatStore } from '../store/chatStore'
 import { userApi } from '../api/user'
 
 const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
+const chatStore = useChatStore()
 
 const showDropdown = ref(false)
 const isMobileMenuOpen = ref(false)
 const isLoggingOut = ref(false)
+const chatOpen = ref(false)
+
+const toggleChat = () => {
+  chatOpen.value = !chatOpen.value
+  emit('toggle-chat', chatOpen.value)
+}
+
+const emit = defineEmits<{
+  (e: 'toggle-chat', isOpen: boolean): void
+}>()
 
 const activeIndex = computed(() => {
   const path = route.path
@@ -213,6 +243,49 @@ const handleLogout = async () => {
 .nav-link:hover::after,
 .nav-link.active::after {
   width: 100%;
+}
+
+.chat-btn {
+  position: relative;
+  background: none;
+  border: 2px solid #e2e8f0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: #64748b;
+  transition: all 0.3s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.chat-btn:hover {
+  border-color: #3b82f6;
+  color: #3b82f6;
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.2);
+}
+
+.unread-indicator {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  background: #ef4444;
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  padding: 0 5px;
+  border: 2px solid white;
+}
+
+.unread-indicator.large {
+  font-size: 0.625rem;
+  min-width: 22px;
 }
 
 .header-actions {

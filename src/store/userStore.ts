@@ -3,9 +3,8 @@ import { reactive, readonly } from 'vue'
 interface UserState {
   isLoggedIn: boolean
   userInfo: {
-    id?: number
+    id?: string
     userAccount?: string
-    userName?: string
     userAvatar?: string
     userRole?: string
   } | null

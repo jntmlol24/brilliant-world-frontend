@@ -52,7 +52,6 @@ export interface RegisterRequest {
 export interface LoginResponse {
   id: number
   userAccount: string
-  userName?: string
   userAvatar?: string
   userRole?: string
   token?: string
@@ -61,6 +60,10 @@ export interface LoginResponse {
 export const userApi = {
   login: (data: LoginRequest) => {
     return apiClient.post<any, any>('/user/login', data)
+  },
+
+  loginWithToken: (data: LoginRequest) => {
+    return apiClient.post<any, any>('/user/login/rpc', data)
   },
 
   register: (data: RegisterRequest) => {

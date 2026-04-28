@@ -36,6 +36,11 @@ const routes: RouteRecordRaw[] = [
     path: '/post/:id',
     name: 'ArticleView',
     component: () => import('../pages/ArticleViewPage.vue')
+  },
+  {
+    path: '/chat',
+    name: 'Chat',
+    component: () => import('../pages/ChatPage.vue')
   }
 ]
 

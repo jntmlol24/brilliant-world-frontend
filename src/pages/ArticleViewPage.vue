@@ -63,6 +63,18 @@
                 <span v-else>{{ post.favourNum || 0 }} 收藏</span>
               </span>
             </button>
+
+            <button 
+              v-if="canStartChat"
+              class="interaction-btn chat-btn"
+              @click="startPrivateChat"
+              :disabled="chatLoading"
+            >
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              </svg>
+              <span class="btn-text">{{ chatLoading ? '跳转中...' : '私聊作者' }}</span>
+            </button>
           </div>
         </footer>
       </article>
@@ -131,23 +143,63 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { postApi } from '../api/post'
 import { useUserStore } from '../store/userStore'
+import { useChatStore } from '../store/chatStore'
 import AppHeader from '../components/AppHeader.vue'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
+const chatStore = useChatStore()
 
 const post = ref<any>(null)
 const loading = ref(false)
 const statusLoading = ref(false)
 const thumbLoading = ref(false)
 const favourLoading = ref(false)
+const chatLoading = ref(false)
 const isThumbed = ref(false)
 const isFavoured = ref(false)
+
+const canStartChat = computed(() => {
+  return userStore.state.isLoggedIn && 
+         post.value?.user?.id && 
+         post.value.user.id !== userStore.state.userInfo?.id
+})
+
+const startPrivateChat = async () => {
+  if (!userStore.state.isLoggedIn) {
+    alert('请先登录')
+    router.push('/login')
+    return
+  }
+
+  if (!post.value?.user?.id) {
+    alert('无法发起聊天')
+    return
+  }
+
+  chatLoading.value = true
+  try {
+    console.log('[Chat] 准备跳转到聊天页面, userId:', post.value.user.id)
+    
+    router.push({
+      path: '/chat',
+      query: {
+        userId: String(post.value.user.id),
+        userAccount: post.value.user.userAccount || ''
+      }
+    })
+  } catch (error: any) {
+    console.error('[Chat] 发起聊天失败:', error)
+    alert(error.message || '发起聊天失败')
+  } finally {
+    chatLoading.value = false
+  }
+}
 
 const comments = ref<any[]>([])
 const commentsLoading = ref(false)
@@ -483,6 +535,17 @@ const formatCommentTime = (timeStr: string) => {
 .interaction-btn.active {
   background: #fef2f2;
   border-color: #ef4444;
+}
+
+.interaction-btn.chat-btn {
+  color: #667eea;
+  border-color: #667eea;
+}
+
+.interaction-btn.chat-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border-color: transparent;
 }
 
 .interaction-btn.active .btn-icon {
