@@ -74,9 +74,11 @@ export const imApi = {
 
   sendMessage: (data: SendMessageRequest) => {
     return apiClient.post<any, any>('/im/messages/send', {
-      receiverId: data.receiverId,
+      toUserId: data.receiverId,
       content: data.content,
-      messageType: data.messageType || 'text'
+      msgType: data.messageType || 'text',
+      clientMsgId: data.clientMsgId,
+      extra: data.extra
     })
   },
 
@@ -117,7 +119,9 @@ export const imApi = {
   },
 
   getWebSocketToken: () => {
-    return apiClient.get<any, any>('/im/ws/token')
+    return apiClient.get<any, any>('/im/ws/token', {
+      timeout: 30000
+    })
   }
 }
 

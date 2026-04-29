@@ -80,6 +80,13 @@
         </template>
         
         <template v-else>
+          <router-link to="/chat" class="mobile-nav-link" @click="closeMobileMenu">
+            <span class="mobile-icon">💬</span>
+            聊天
+            <span v-if="chatStore.state.totalUnreadCount > 0" class="mobile-unread-badge">
+              {{ chatStore.state.totalUnreadCount > 99 ? '99+' : chatStore.state.totalUnreadCount }}
+            </span>
+          </router-link>
           <router-link to="/profile" class="mobile-nav-link" @click="closeMobileMenu">
             <span class="mobile-icon">👤</span>
             个人信息
@@ -109,16 +116,10 @@ const chatStore = useChatStore()
 const showDropdown = ref(false)
 const isMobileMenuOpen = ref(false)
 const isLoggingOut = ref(false)
-const chatOpen = ref(false)
 
 const toggleChat = () => {
-  chatOpen.value = !chatOpen.value
-  emit('toggle-chat', chatOpen.value)
+  router.push('/chat')
 }
-
-const emit = defineEmits<{
-  (e: 'toggle-chat', isOpen: boolean): void
-}>()
 
 const activeIndex = computed(() => {
   const path = route.path
@@ -513,6 +514,18 @@ const handleLogout = async () => {
 
 .mobile-logout:hover {
   color: #dc2626;
+}
+
+.mobile-unread-badge {
+  margin-left: auto;
+  background: #ef4444;
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.125rem 0.375rem;
+  border-radius: 9999px;
+  min-width: 1.25rem;
+  text-align: center;
 }
 
 @media (max-width: 768px) {

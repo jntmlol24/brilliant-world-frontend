@@ -450,6 +450,10 @@ onMounted(async () => {
   
   loading.value = true
   try {
+    // 初始化WebSocket连接
+    if (userStore.state.userInfo?.id) {
+      chatStore.initWebSocket(userStore.state.userInfo.id)
+    }
     await chatStore.loadConversations()
   } catch (error) {
     console.error('[ChatPage] 加载会话列表失败:', error)
@@ -862,12 +866,14 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   background: #f9fafb;
+  min-height: 0;
 }
 
 .chat-window-full {
   flex: 1;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 .chat-header {
@@ -927,7 +933,9 @@ onMounted(async () => {
 .messages-container {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 20px;
+  min-height: 0;
 }
 
 .loading-messages {
@@ -974,6 +982,7 @@ onMounted(async () => {
 
 .message-wrapper {
   display: flex;
+  width: 100%;
   justify-content: flex-start;
 }
 
@@ -987,11 +996,14 @@ onMounted(async () => {
   border-radius: 16px;
   background: white;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  margin-right: auto;
 }
 
 .message-wrapper.from-me .message-bubble {
   background: #3b82f6;
   color: white;
+  margin-left: auto;
+  margin-right: 0;
 }
 
 .message-bubble.sending {
@@ -1043,6 +1055,7 @@ onMounted(async () => {
   padding: 16px 24px;
   background: white;
   border-top: 1px solid #e5e7eb;
+  flex-shrink: 0;
 }
 
 .input-wrapper {
@@ -1145,6 +1158,7 @@ onMounted(async () => {
 
   .chat-main {
     height: 50%;
+    min-height: 0;
   }
 }
 </style>

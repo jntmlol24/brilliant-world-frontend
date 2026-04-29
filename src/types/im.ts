@@ -33,6 +33,8 @@ export interface SendMessageRequest {
   receiverId: string
   content: string
   messageType?: 'text' | 'image' | 'file'
+  clientMsgId?: string
+  extra?: string
 }
 
 export interface ChatSearchRequest {
@@ -47,7 +49,27 @@ export interface UnreadCountResponse {
 }
 
 export interface WSMessage {
-  type: 'chat' | 'ack' | 'read' | 'typing' | 'system' | 'ping' | 'pong'
+  type: 'chat'
+    | 'login'
+    | 'logout'
+    | 'heartbeat'
+    | 'heartbeat_ack'
+    | 'login_ack'
+    | 'message_ack'
+    | 'message_push'
+    | 'private_message'
+    | 'message_read'
+    | 'read_ack'
+    | 'deliver_ack'
+    | 'delivered'
+    | 'recall'
+    | 'delete'
+    | 'offline_sync'
+    | 'conversation_sync'
+    | 'online_status'
+    | 'kickout'
+    | 'error'
+    | 'all_read'
   data: any
   timestamp?: number
   messageId?: string

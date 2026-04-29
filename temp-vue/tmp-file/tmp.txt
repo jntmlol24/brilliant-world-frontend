@@ -1,0 +1,8 @@
+步骤	组件	说明
+1	浏览器（前端）	页面加载时，通过 new WebSocket("ws://...") 与后端建立持久连接。
+2	网关/负载均衡	转发WebSocket握手请求到具体的IM服务实例（需要支持升级协议）。
+3	IM服务（WebSocket处理器）	接收握手，完成用户认证（通常通过URL参数token），将userId与WebSocketSession绑定并存入内存Map或Redis。
+4	用户A发送消息	通过HTTP或WebSocket将消息发送到IM服务。
+5	IM服务处理	① 校验消息；② 存储消息到数据库（持久化）；③ 触发推送逻辑。
+6	推送逻辑	根据接收方userId，从在线会话Map中取出WebSocketSession，通过该会话发送消息。
+7	用户B浏览器	onmessage事件触发，前端解析消息并更新页面DOM（无需刷新）。
