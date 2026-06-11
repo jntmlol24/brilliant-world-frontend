@@ -442,6 +442,19 @@ watch(currentMessages, () => {
   }
 }, { deep: true })
 
+// 监听连接断开事件
+watch(() => chatStore.state.isConnected, (isConnected, wasConnected) => {
+  if (wasConnected && !isConnected) {
+    console.log('[ChatPage] 检测到连接断开，清空选中会话并刷新页面')
+    selectedConversation.value = null
+    chatStore.setCurrentConversation(null)
+    // 延迟刷新页面，确保状态已清理
+    setTimeout(() => {
+      window.location.reload()
+    }, 500)
+  }
+})
+
 onMounted(async () => {
   if (!userStore.state.isLoggedIn) {
     router.push('/login')

@@ -59,8 +59,10 @@ export class WebSocketManager {
   private options: Required<WebSocketOptions>
   private reconnectAttempts: number = 0
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null
+  private heartbeatTimeoutTimer: ReturnType<typeof setTimeout> | null = null
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null
   private tokenFetchTimer: ReturnType<typeof setTimeout> | null = null
+  private visibilityTimer: ReturnType<typeof setTimeout> | null = null
   private listeners: Map<WebSocketEventType, Set<Function>> = new Map()
   private messageQueue: QueuedMessage[] = []
   private isManualClose: boolean = false
@@ -70,20 +72,23 @@ export class WebSocketManager {
   private isAuthenticated: boolean = false
   private tokenRequestPromise: Promise<string> | null = null
   private connectionPromise: Promise<void> | null = null
+  private lastHeartbeatAck: number = 0
+  private heartbeatPending: boolean = false
 
   constructor(options?: Partial<WebSocketOptions>) {
     this.url = options?.url || 'ws://localhost:8081/ws'
     this.options = {
       autoReconnect: options?.autoReconnect ?? true,
       initialReconnectDelay: options?.initialReconnectDelay ?? 3000,
-      maxReconnectAttempts: options?.maxReconnectAttempts ?? 5,
-      heartbeatInterval: options?.heartbeatInterval ?? 30000,
+      maxReconnectAttempts: options?.maxReconnectAttempts ?? 10,
+      heartbeatInterval: options?.heartbeatInterval ?? 15000,
       heartbeatTimeout: options?.heartbeatTimeout ?? 10000,
       tokenRetryAttempts: options?.tokenRetryAttempts ?? 3,
       tokenRetryDelay: options?.tokenRetryDelay ?? 2000,
       tokenRequestTimeout: options?.tokenRequestTimeout ?? 30000
     }
     this.deviceId = this.getOrGenerateDeviceId()
+    this.setupVisibilityHandler()
   }
 
   private getOrGenerateDeviceId(): string {
@@ -93,6 +98,36 @@ export class WebSocketManager {
       localStorage.setItem('ws_device_id', deviceId)
     }
     return deviceId
+  }
+
+  private setupVisibilityHandler(): void {
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          console.log('[WebSocket] Page became visible, checking connection...')
+          this.checkConnectionOnVisible()
+        }
+      })
+    }
+  }
+
+  private checkConnectionOnVisible(): void {
+    if (this.visibilityTimer) {
+      clearTimeout(this.visibilityTimer)
+    }
+    this.visibilityTimer = setTimeout(() => {
+      if (this.status === 'connected' && this.ws) {
+        if (this.ws.readyState !== WebSocket.OPEN) {
+          console.log('[WebSocket] Connection not open on visible, reconnecting...')
+          this.attemptReconnect()
+        } else if (!this.heartbeatPending) {
+          this.sendHeartbeat()
+        }
+      } else if (this.status === 'disconnected' && !this.isManualClose) {
+        console.log('[WebSocket] Reconnecting on page visible...')
+        this.connect().catch(() => {})
+      }
+    }, 500)
   }
 
   async getJwtToken(): Promise<string> {
@@ -365,6 +400,7 @@ export class WebSocketManager {
     this.stopHeartbeat()
     this.clearReconnectTimer()
     this.clearTokenFetchTimer()
+    this.clearVisibilityTimer()
     
     if (this.ws) {
       try {
@@ -517,6 +553,12 @@ export class WebSocketManager {
     switch (data.type) {
       case 'heartbeat_ack':
         console.log('[WebSocket] Received heartbeat ack')
+        this.lastHeartbeatAck = Date.now()
+        this.heartbeatPending = false
+        if (this.heartbeatTimeoutTimer) {
+          clearTimeout(this.heartbeatTimeoutTimer)
+          this.heartbeatTimeoutTimer = null
+        }
         break
       case 'message_push':
         this.emit('message', data.data)
@@ -570,17 +612,50 @@ export class WebSocketManager {
 
   private startHeartbeat(): void {
     this.stopHeartbeat()
+    this.lastHeartbeatAck = Date.now()
+    this.heartbeatPending = false
     console.log(`[WebSocket] Starting heartbeat every ${this.options.heartbeatInterval}ms`)
     
     this.heartbeatTimer = setInterval(() => {
-      if (this.ws && this.ws.readyState === WebSocket.OPEN && this.isAuthenticated) {
-        const heartbeatMessage = {
-          type: 'heartbeat'
-        }
-        this.ws.send(JSON.stringify(heartbeatMessage))
-        console.log('[WebSocket] Sent heartbeat')
-      }
+      this.sendHeartbeat()
     }, this.options.heartbeatInterval)
+  }
+
+  private sendHeartbeat(): void {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN && this.isAuthenticated) {
+      if (this.heartbeatPending) {
+        console.warn('[WebSocket] Previous heartbeat not acknowledged, connection may be stale')
+        this.handleHeartbeatTimeout()
+        return
+      }
+      
+      const heartbeatMessage = {
+        type: 'heartbeat'
+      }
+      this.ws.send(JSON.stringify(heartbeatMessage))
+      this.heartbeatPending = true
+      console.log('[WebSocket] Sent heartbeat')
+      
+      this.heartbeatTimeoutTimer = setTimeout(() => {
+        if (this.heartbeatPending) {
+          console.warn('[WebSocket] Heartbeat timeout, no ack received')
+          this.handleHeartbeatTimeout()
+        }
+      }, this.options.heartbeatTimeout)
+    }
+  }
+
+  private handleHeartbeatTimeout(): void {
+    this.heartbeatPending = false
+    if (this.heartbeatTimeoutTimer) {
+      clearTimeout(this.heartbeatTimeoutTimer)
+      this.heartbeatTimeoutTimer = null
+    }
+    
+    if (this.ws) {
+      console.log('[WebSocket] Closing stale connection due to heartbeat timeout')
+      this.ws.close(4000, 'Heartbeat timeout')
+    }
   }
 
   private stopHeartbeat(): void {
@@ -589,6 +664,11 @@ export class WebSocketManager {
       this.heartbeatTimer = null
       console.log('[WebSocket] Heartbeat stopped')
     }
+    if (this.heartbeatTimeoutTimer) {
+      clearTimeout(this.heartbeatTimeoutTimer)
+      this.heartbeatTimeoutTimer = null
+    }
+    this.heartbeatPending = false
   }
 
   private attemptReconnect(): void {
@@ -640,6 +720,13 @@ export class WebSocketManager {
     if (this.tokenFetchTimer) {
       clearTimeout(this.tokenFetchTimer)
       this.tokenFetchTimer = null
+    }
+  }
+
+  private clearVisibilityTimer(): void {
+    if (this.visibilityTimer) {
+      clearTimeout(this.visibilityTimer)
+      this.visibilityTimer = null
     }
   }
 

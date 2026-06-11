@@ -172,6 +172,12 @@ const initWebSocket = (userId: string) => {
     handleKickedOut(data)
   })
 
+  wsManager.on('heartbeatTimeout', (data: any) => {
+    console.warn('[ChatStore] Heartbeat timeout detected:', data)
+    state.isConnected = false
+    state.error = '连接超时，正在重新连接...'
+  })
+
   wsManager.on('wsError', (data: any) => {
     handleWsError(data)
   })
