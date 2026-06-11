@@ -1,4 +1,5 @@
 import { reactive, readonly } from 'vue'
+import { getWebSocketManager } from '../utils/websocket'
 
 interface UserState {
   isLoggedIn: boolean
@@ -42,6 +43,10 @@ const setUserInfo = (userInfo: UserState['userInfo']) => {
 }
 
 const logout = () => {
+  // 登出前断开 WS，否则新用户登录时 connect() 会因旧连接仍活跃而跳过
+  try {
+    getWebSocketManager().disconnect()
+  } catch (_e) { /* 忽略：尚未初始化时无 wsManager */ }
   state.userInfo = null
   state.isLoggedIn = false
   localStorage.removeItem('user_info')

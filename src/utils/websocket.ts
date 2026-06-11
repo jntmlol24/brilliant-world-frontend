@@ -411,14 +411,13 @@ export class WebSocketManager {
 
   sendChatMessage(receiverId: string, content: string, messageType: string = 'text', clientMsgId?: string): string {
     const messageId = clientMsgId || `msg_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-    
+
     const message: WSMessage = {
       type: 'chat',
       data: {
-        receiverId,
+        toUserId: receiverId,
         content,
-        messageType,
-        messageId,
+        msgType: messageType,
         clientMsgId
       },
       timestamp: Date.now(),
@@ -464,6 +463,11 @@ export class WebSocketManager {
     if (callbacks) {
       callbacks.delete(callback)
     }
+  }
+
+  removeAllListeners(): void {
+    this.listeners.clear()
+    console.log('[WebSocket] All listeners removed')
   }
 
   private emit(event: WebSocketEventType, data?: any): void {

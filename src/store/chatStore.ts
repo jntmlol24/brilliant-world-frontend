@@ -31,6 +31,7 @@ const state = reactive<ChatStoreState>({
 
 let wsManager = null
 let reconnectTimer: number | null = null
+let currentWsUserId: string | null = null
 
 const getCurrentUserId = (): string | null => {
   const userStore = useUserStore()
@@ -51,8 +52,33 @@ const getCurrentUserId = (): string | null => {
   return userId
 }
 
+const resetState = () => {
+  state.conversations = []
+  state.currentConversation = null
+  state.messages = {}
+  state.totalUnreadCount = 0
+  state.isConnected = false
+  state.isLoading = false
+  state.error = null
+  state.searchKeyword = ''
+  state.filteredConversations = []
+}
+
 const initWebSocket = (userId: string) => {
+  // 用户切换时必须断开旧连接，否则新用户的 type=login 永远不会发出
+  if (currentWsUserId && currentWsUserId !== userId) {
+    console.log(`[ChatStore] User changed from ${currentWsUserId} to ${userId}, disconnecting old WS`)
+    resetState()
+    if (wsManager) {
+      wsManager.disconnect()
+      wsManager.removeAllListeners()
+    }
+  }
+  currentWsUserId = userId
+
   wsManager = getWebSocketManager()
+  // 清除旧的事件监听器，防止重复绑定
+  wsManager.removeAllListeners()
   
   wsManager.on('connected', () => {
     console.log('[ChatStore] WebSocket connected')
@@ -201,15 +227,19 @@ const handleIncomingMessage = (data: any) => {
   const conversationIndex = state.conversations.findIndex(c => c.id === message.conversationId)
   if (conversationIndex !== -1) {
     const conversation = state.conversations[conversationIndex]
-    conversation.lastMessage = message
-    conversation.lastMessageTime = message.createTime
+    // 创建新对象避免 readonly 限制
+    const updatedConversation = {
+      ...conversation,
+      lastMessage: message,
+      lastMessageTime: message.createTime,
+      unreadCount: message.isFromMe ? conversation.unreadCount : conversation.unreadCount + 1
+    }
     if (!message.isFromMe) {
-      conversation.unreadCount++
-      console.log(`[ChatStore] Increased unread count for conversation ${message.conversationId}: ${conversation.unreadCount}`)
+      console.log(`[ChatStore] Increased unread count for conversation ${message.conversationId}: ${updatedConversation.unreadCount}`)
     }
     
     state.conversations.splice(conversationIndex, 1)
-    state.conversations.unshift(conversation)
+    state.conversations.unshift(updatedConversation)
     console.log(`[ChatStore] Moved conversation to top: ${message.conversationId}`)
   }
 
@@ -612,8 +642,12 @@ const sendMessage = async (receiverId: string, content: string, messageType: str
           state.messages[state.currentConversation.id].push(sentMessage)
         }
         
-        state.currentConversation.lastMessage = sentMessage
-        state.currentConversation.lastMessageTime = sentMessage.createTime
+        // 创建新对象避免 readonly 限制
+        state.currentConversation = {
+          ...state.currentConversation,
+          lastMessage: sentMessage,
+          lastMessageTime: sentMessage.createTime
+        }
       }
 
       if (wsManager && wsManager.isConnected) {
@@ -641,10 +675,15 @@ const markAsRead = async (conversationId: string) => {
   try {
     const res: any = await imApi.markAsRead(conversationId)
     if (res.code === 0) {
-      const conversation = state.conversations.find(c => c.id === conversationId)
-      if (conversation) {
+      const conversationIndex = state.conversations.findIndex(c => c.id === conversationId)
+      if (conversationIndex !== -1) {
+        const conversation = state.conversations[conversationIndex]
         const unreadCount = conversation.unreadCount
-        conversation.unreadCount = 0
+        // 创建新对象避免 readonly 限制
+        state.conversations[conversationIndex] = {
+          ...conversation,
+          unreadCount: 0
+        }
         state.totalUnreadCount = Math.max(0, state.totalUnreadCount - unreadCount)
       }
       
@@ -672,9 +711,11 @@ const markAllAsRead = async () => {
   try {
     const res: any = await imApi.markAllAsRead()
     if (res.code === 0) {
-      state.conversations.forEach(c => {
-        c.unreadCount = 0
-      })
+      // 创建新对象数组避免 readonly 限制
+      state.conversations = state.conversations.map(c => ({
+        ...c,
+        unreadCount: 0
+      }))
       state.totalUnreadCount = 0
       
       for (const conversationId in state.messages) {
@@ -774,11 +815,14 @@ const clearError = () => {
 const disconnect = () => {
   if (wsManager) {
     wsManager.disconnect()
+    wsManager.removeAllListeners()
   }
   if (reconnectTimer) {
     clearTimeout(reconnectTimer)
     reconnectTimer = null
   }
+  currentWsUserId = null
+  resetState()
 }
 
 watch(() => state.conversations, () => {
